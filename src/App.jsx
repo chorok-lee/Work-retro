@@ -318,7 +318,7 @@ export default function App(){
   const refreshRef=useRef(refresh); refreshRef.current=refresh;
 
   useEffect(()=>{refresh();},[]);
-  useEffect(()=>{if(lifeMode&&sync.mode==="notion")loadLife().catch(e=>setToast(e.message||"Life 데이터를 불러오지 못했어요."));},[lifeMode,sync.mode]);
+  useEffect(()=>{if(lifeMode&&sync.mode==="notion")loadLife().catch(()=>setToast("Life 루틴을 불러오지 못했어요. Notion 연결을 확인해 주세요."));},[lifeMode,sync.mode]);
   useEffect(()=>{localStorage.setItem("wr_mode",lifeMode?"life":"work");document.documentElement.dataset.mode=lifeMode?"life":"work";},[lifeMode]);
   useEffect(()=>{if(lifeMode&&sync.mode==="notion")loadModeTasks(selDate,"notion");},[lifeMode,selDate,sync.mode]);
 
