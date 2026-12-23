@@ -13,6 +13,10 @@ export const CFG = {
   get itemsDb() { return process.env.NOTION_ITEMS_DB || ""; },
   get logsDb()  { return process.env.NOTION_LOGS_DB  || ""; },
   get owner()   { return process.env.NOTION_OWNER    || ""; },
+  get lifeItemsDb() { return process.env.NOTION_LIFE_ITEMS_DB || ""; },
+  get lifeLogsDb() { return process.env.NOTION_LIFE_LOGS_DB || ""; },
+  get habitItemsDb() { return process.env.NOTION_HABITS_DB || "19760626b3fd4df8bc4cf8c651701e0f"; },
+  get habitLogsDb() { return process.env.NOTION_HABIT_LOGS_DB || "45ad9d239ec64ad1a5a24d305aa2ad41"; },
   get lessonsDb(){ return process.env.NOTION_LESSONS_DB || ""; },
   get ratingsDb(){ return process.env.NOTION_RATINGS_DB || ""; },
   /* 오늘 할 일 = '26 과업 목록' DB (마감일이 그날인 과업) */
