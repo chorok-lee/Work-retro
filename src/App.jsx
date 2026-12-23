@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 45770)
-Total output lines: 2683
-
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { extractTags, suggestTriesByRules, splitLines, reportByRules, splitBold, stripBold, groupTasksByRules, OTHER_WORK, WEEKLY_ITEMS } from "../api/_keywords.js";
 
@@ -991,7 +988,932 @@ export default function App(){
             <RatingTrend ratings={ratings} today={today}/>
             <RatingHistory ratings={ratings} today={today}/></>}
         </SubPage>}
-      {detailItem&&<ItemDetail st={itemStats(detailItem)} today={today} isNotion={…15770 tokens truncated…lessonCount}개 저장됨`,nD>0&&`${nD}개 작성 중`].filter(Boolean).join(" · ");
+      {detailItem&&<ItemDetail st={itemStats(detailItem)} today={today} isNotion={isNotion}
+        backLabel={subView==="routine"?"루틴":"통계"} onClose={goBack}/>}
+      {editorDate&&<LessonEditor dateLabel={`${fromISO(editorDate).getMonth()+1}월 ${fromISO(editorDate).getDate()}일 ${wdOf(editorDate)}요일`}
+        draft={draftOf(editorDate)} setDraft={(v)=>setDraftFor(editorDate,v)} suggest={suggestTries} onClose={()=>setEditorDate(null)}
+        onSave={async()=>{const d=editorDate;const n=await saveDraft(d);setEditorDate(null);
+          /* 금요일 레슨런을 마치면 그 주 리포트를 바로 보여 줌 */
+          if(n&&fromISO(d).getDay()===5) setReportWeek(toISO(mondayOf(fromISO(d))));
+          else if(n) setToast("레슨런을 저장했어요");}}/>}
+      {reportWeek&&<WeeklyReport {...weekReportData(reportWeek)} mode={sync.mode} onClose={()=>setReportWeek(null)}/>}
+      {editingLesson&&<LessonEditSheet lesson={editingLesson} suggest={suggestTries} onClose={()=>setEditingLesson(null)} onAdd={addLessons}
+        onSave={async(text,tryText)=>{await editLesson(editingLesson.id,text,tryText);setEditingLesson(null);}}
+        onDelete={()=>{delLesson(editingLesson.id);setEditingLesson(null);setToast("레슨런을 삭제했어요");}}/>}
+      {msgOpen&&lastMsg&&<MessageSheet from={weekReportData(lastMon).label} text={lastMsg} onClose={()=>setMsgOpen(false)}/>}
+      {toast&&<div className="toast fade" role="status">{toast}</div>}
+    </div>
+  );
+}
+
+/* ── 회고 하위 화면 — 푸시된 화면처럼 왼쪽 위 '‹ 회고' ── */
+function SubPage({title,onBack,children}){
+  useEffect(()=>{const esc=(e)=>{if(e.key==="Escape")onBack();};document.addEventListener("keydown",esc);return()=>document.removeEventListener("keydown",esc);},[onBack]);
+  return(
+    <div role="dialog" aria-modal="true" aria-label={title} className="sheet push" style={{zIndex:80}}>
+      <header className="navbar scrolled">
+        <div className="navbar-in">
+          <button className="btn glass-ico" onClick={onBack} aria-label="통계로 돌아가기"><Chevron dir="l" size={20}/></button>
+          <span className="nav-title">{title}</span>
+          <span/>
+        </div>
+      </header>
+      <div className="wrap" style={{paddingTop:6}}>{children}</div>
+    </div>
+  );
+}
+
+/* ── 회고 요약 카드 (건강 앱 요약처럼) — 제목·시점 | 큰 값 + 작은 막대 ── */
+/* bars: 최근 7일 값, hi: 오늘 칸 — 그 칸만 카드 색, 나머지는 회색 (건강 앱처럼)
+   stars: 0~5 평균 — 막대 대신 별 다섯 개를 평균만큼 채움 */
+function SummaryCard({icon,color,title,meta,onOpen,value,unit,empty,bars,max,hi,stars,frogs,big,quote,foot,loading,done}){
+  if(loading) return(
+    <div className="btn sum-card" aria-busy="true" aria-label={`${title} 불러오는 중`}>
+      <div className="sum-head"><span className="sum-title" style={{color}}><Icon name={icon} size={19}/>{title}</span></div>
+      <div className="sum-body">
+        <div style={{flex:1}}><div className="sk" style={{height:32,width:96}}/><div className="sk" style={{height:14,width:150,marginTop:10}}/></div>
+        <div className="sk" style={{height:44,width:96,borderRadius:8}}/>
+      </div>
+    </div>
+  );
+  return(
+    <button className="btn sum-card" onClick={onOpen} aria-label={`${title} 자세히 보기`}>
+      <div className="sum-head">
+        <span className="sum-title" style={{color}}><Icon name={icon} size={19}/>{title}</span>
+        <span className="sum-meta">{meta}<Chevron size={15}/></span>
+      </div>
+      <div className="sum-body">
+        <div style={{minWidth:0,flex:1}}>
+          {quote&&<p className="sum-quote">{quote}</p>}
+          {value!=null
+            ? <div className="sum-value"><span className="num">{value}</span>{unit&&<small>{unit}</small>}
+                {done&&<span className="sum-ok" aria-label="모두 달성"><svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.3 5.8 10 11 4.2" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></span>}</div>
+            : empty&&<div className="sum-empty">{empty}</div>}
+          {foot&&<div className="sum-foot">{foot}</div>}
+        </div>
+        {bars&&
+          <svg className="sum-bars" viewBox="0 0 96 56" width="96" height="56" aria-hidden="true">
+            {bars.map((v,i)=>{const h=v==null?0:Math.max(6,52*v/max);
+              const step=96/bars.length, w=Math.min(14,step*.68);
+              return <rect key={i} x={i*step+(step-w)/2} y={56-h} width={w} height={h} rx="2.5" fill={i===hi?color:"var(--gray4)"}/>;})}
+          </svg>}
+        {/* frogs: 이번 주 먹은 개구리 수 — 먹은 것만, 고정 영역 안에서 5마리마다 줄을 늘림 */}
+        {frogs!=null&&<FrogPile n={frogs}/>}
+        {/* big: 큰 개구리 — 최대 3마리를 크게, 먹은 것은 초록 채움 */}
+        {big?.length>0&&<span className="big-pile" aria-hidden="true">
+          {big.map((t,i)=><span key={t.id} className="frog-pop" style={{animationDelay:`${i*80}ms`}}><Frog eaten={t.done} size={30}/></span>)}</span>}
+        {stars!=null&&
+          <span className="sum-stars" role="img" aria-label={`별 5개 중 ${stars.toFixed(1)}개`}>
+            {[0,1,2,3,4].map(i=>{const f=Math.max(0,Math.min(1,stars-i));return(
+              <span key={i} className="sum-star"><StarSvg size={20}/>
+                {f>0&&<span className="sum-star-fill" style={{width:`${f*100}%`,color}}><StarSvg size={20}/></span>}</span>);})}
+          </span>}
+      </div>
+    </button>
+  );
+}
+
+/* ── 뼈대(스켈레톤) — 불러오는 동안 실제 줄과 같은 높이로 자리를 잡아 둠 (내용이 들어와도 화면이 밀리지 않게) ── */
+function SkeletonCell({check,w=60,tall}){
+  return(
+    <div className="cell" aria-hidden="true">
+      {check&&<span className="sk" style={{width:22,height:22,borderRadius:7,flex:"0 0 auto"}}/>}
+      <div className="cell-body" style={{padding:tall?"14px 16px 14px 0":undefined}}>
+        <div style={{flex:1}}>
+          <div className="sk" style={{height:15,width:`${w}%`}}/>
+          {tall&&<div className="sk" style={{height:13,width:`${Math.max(30,w-25)}%`,marginTop:9}}/>}
+        </div>
+      </div>
+    </div>
+  );
+}
+function SkeletonList({rows=3,tall,card}){
+  return(
+    <div role="status" aria-label="불러오는 중">
+      {card&&<div className="card"><div className="sk" style={{height:15,width:90}}/><div className="sk" style={{height:30,width:70,marginTop:14}}/>
+        <div className="sk" style={{height:72,marginTop:14,borderRadius:8}}/></div>}
+      <section className="group">
+        <div className="group-head small"><div className="sk" style={{height:13,width:70}}/></div>
+        <div className="cells">{Array.from({length:rows},(_,i)=><SkeletonCell key={i} tall={tall} w={[72,56,80,64][i%4]}/>)}</div>
+      </section>
+    </div>
+  );
+}
+
+/* ── 할 일 대시보드 ── 이번 주 핵심 과업을 다 끝냈는지, 우선순위별 몇 개 중 몇 개, 남은 핵심·높음, 최근 4주 */
+const PRIOS=["핵심","높음","보통","Backlog"];
+function taskStats(list){
+  const by=(name)=>{const ts=list.filter(t=>(PRIOS.includes(t.priority)?t.priority:"")===name);
+    return {name,total:ts.length,done:ts.filter(t=>t.done).length,color:ts.find(t=>t.priorityColor)?.priorityColor||"default"};};
+  const groups=[...PRIOS,""].map(by).filter(g=>g.total);
+  return {total:list.length,done:list.filter(t=>t.done).length,groups,core:by("핵심")};
+}
+function TaskDashboard({tasks,big=[],loading,today,curMon,noHistory}){
+  if(loading) return <SkeletonList card rows={4}/>;
+  const monISO=toISO(curMon), friISO=toISO(addDays(curMon,6));
+  const week=tasks.filter(t=>t.date>=monISO&&t.date<=friISO);
+  const st=taskStats(week);
+  const allDone=st.core.total>0&&st.core.done===st.core.total;
+  const days=weekDatesFrom(curMon).filter(d=>d<=today).reverse()
+    .map(d=>{const list=week.filter(t=>t.date===d&&t.priority==="핵심");return {date:d,list,done:list.filter(t=>t.done).length};})
+    .filter(d=>d.list.length);
+  const weeks=[3,2,1,0].map(i=>{const m=addDays(curMon,-7*i),a=toISO(m),b=toISO(addDays(m,6));
+    return {a,cur:i===0,st:taskStats(tasks.filter(t=>t.date>=a&&t.date<=b))};}).reverse();
+  const dLabel=(iso)=>{const x=fromISO(iso);return iso===today?"오늘":`${x.getMonth()+1}월 ${x.getDate()}일 ${wdOf(iso)}요일`;};
+  return(<>
+    {big.length>0&&
+      <section className="group" style={{marginTop:12}}>
+        <div className="group-head small"><h2>이번 주 목표</h2><span className="group-side num">{big.filter(t=>t.done).length}/{big.length}</span></div>
+        <div className="cells">
+          {big.map((t,i)=>(
+            <div key={t.id} className="cell"><span className="frog-pop" style={{animationDelay:`${i*80}ms`,flex:"0 0 auto"}}><Frog eaten={t.done} size={26}/></span>
+              <div className="cell-body"><span className={"cell-title"+(t.done?" done":"")}>{t.title}</span></div></div>))}
+        </div>
+      </section>}
+    <div className="card">
+      <div className="card-head" style={{color:"var(--green)"}}><Icon name="frog" size={16}/>이번 주 작은 개구리</div>
+      {st.core.total
+        ? <>
+            <div className="value"><span className="num">{allDone?"다 먹었어요":`${st.core.done}/${st.core.total}`}</span>
+              {!allDone&&<small>먹음</small>}</div>
+            {/* 자세히 보기에선 남은 개구리(회색 선)도 함께 — 먹은 것부터 한 마리씩 좌르륵 */}
+            <div className="frog-row" aria-hidden="true">
+              {Array.from({length:st.core.total},(_,i)=><span key={i} className="frog-pop" style={{animationDelay:`${i*45}ms`}}><Frog eaten={i<st.core.done} size={26}/></span>)}</div>
+          </>
+        : <div className="value"><span className="num">없어요</span></div>}
+    </div>
+
+    {/* 핵심 과업은 그날그날 달성 여부를 기록 — 날짜마다 그날의 개구리 (높음·보통·낮음은 언젠가 해내면 되는 일이라 회고에서 빼요) */}
+    {days.length>0&&
+      <section className="group">
+        <div className="group-head small"><h2>날짜별 개구리</h2></div>
+        <div className="cells">
+          {days.map(d=>{const ok=d.done===d.list.length;return(
+            <div key={d.date} className="cell"><div className="cell-body" style={{padding:"10px 16px 10px 0"}}>
+              <div className="cell-main">
+                <div className="cell-title">{dLabel(d.date)}</div>
+                <div className="day-frogs" aria-hidden="true">{d.list.map(t=><Frog key={t.id} eaten={t.done} size={18}/>)}</div>
+              </div>
+              <span className={"cell-value num"+(ok?" met":"")} aria-label={`개구리 ${d.list.length}개 중 ${d.done}개`}>{d.done}/{d.list.length}</span>
+            </div></div>);})}
+        </div>
+      </section>}
+
+    {!noHistory&&<section className="group">
+      <div className="group-head small"><h2>최근 4주</h2></div>
+      <div className="cells">
+        {weeks.map(w=>{const wk=weekOfMonth(w.a),c=w.st.core,ok=c.total>0&&c.done===c.total;return(
+          <div key={w.a} className="cell"><div className="cell-body">
+            <div className="cell-main">
+              <div className="cell-title">{w.cur?"이번 주":`${wk.m}월 ${wk.w}주차`}</div>
+              {!c.total&&<div className="cell-sub">핵심 과업 없음</div>}
+            </div>
+            {c.total>0&&<span className={"cell-value num frog-count"+(ok?" met":"")} aria-label={`개구리 ${c.total}개 중 ${c.done}개`}><Frog eaten={ok} size={16}/>{c.done}/{c.total}</span>}
+          </div></div>);})}
+      </div>
+    </section>}
+  </>);
+}
+
+/* ── 회고 탭 — 주간 회고 목록(최근 주가 위). 지금 쓸 주를 아직 안 썼으면 맨 위에 '쓰기' 줄.
+   줄 = 주차 + 보조 한 줄('다음 주에 해볼 것' 첫 줄, 없으면 기간) + 오른쪽 평균 별점. 누르면 그 주 회고 시트 ── */
+function RetroList({weekly,loading,cur,curLabel,drafting,onOpen}){
+  if(loading) return <div style={{marginTop:12}}><SkeletonList rows={4}/></div>;
+  const weeks=Object.values(weekly).filter(r=>r?.week).sort((a,b)=>a.week<b.week?1:a.week>b.week?-1:0);
+  const range=(mon)=>{const d0=fromISO(mon),d6=addDays(d0,6);return `${d0.getMonth()+1}월 ${d0.getDate()}일 ~ ${d6.getMonth()!==d0.getMonth()?`${d6.getMonth()+1}월 `:""}${d6.getDate()}일`;};
+  const label=(mon)=>{const w=weekOfMonth(mon);return `${w.m}월 ${w.w}주차`;};
+  const avg=(r)=>{const v=WEEKLY_ITEMS.map(k=>r.scores?.[k]).filter(Boolean);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};
+  const firstLine=(t)=>stripBold(String(t||"").split(/\n/).map(l=>l.replace(/^\s*(?:[-•*·]|\d+[.)])\s*/,"").trim()).find(Boolean)||"");
+  return(<>
+    {!weekly[cur]&&
+      <div className="cells" style={{marginTop:12}}>
+        <button className="btn cell tap" onClick={()=>onOpen(cur)}>
+          <span className="lead-ico" style={{background:"var(--purple)"}}><Icon name="pencil" size={16}/></span>
+          <div className="cell-body">
+            <span className="cell-title">{curLabel} 회고 쓰기</span>
+            <span style={{display:"flex",alignItems:"center",gap:8}}>
+              {drafting&&<span className="cell-value" style={{fontSize:15}}>작성 중</span>}
+              <span className="disclosure"><Chevron size={14}/></span>
+            </span>
+          </div>
+        </button>
+      </div>}
+    {weeks.length
+      ? <section className="group">
+          <div className="group-head small"><h2>주간 회고</h2></div>
+          <div className="cells">
+            {weeks.map(r=>{const a=avg(r),sub=firstLine(r.next)||range(r.week);return(
+              <button key={r.week} className="btn cell tap" onClick={()=>onOpen(r.week)}>
+                <div className="cell-body">
+                  <div className="cell-main">
+                    <div className="cell-title">{label(r.week)}</div>
+                    <div className="cell-sub" style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{sub}</div>
+                  </div>
+                  <span style={{display:"flex",alignItems:"center",gap:8,flex:"0 0 auto"}}>
+                    {a!=null&&<span className="cell-value num retro-avg" aria-label={`평균 ${a.toFixed(1)}점`}><StarSvg size={13}/>{a.toFixed(1)}</span>}
+                    <span className="disclosure"><Chevron size={14}/></span>
+                  </span>
+                </div>
+              </button>);})}
+          </div>
+        </section>
+      : weekly[cur]?null:<p className="group-foot" style={{marginTop:20}}>아직 주간 회고가 없어요</p>}
+  </>);
+}
+
+/* ── 주간 회고 쓰기 — 항목(성과·시간 관리·업무량·멘탈·체력)마다 별점 + 메모, 그 외, 다음 주에 해볼 것.
+   맨 위 참고 타일을 누르면 쓰던 화면을 떠나지 않고 그 주 기록을 모달로 봄 ── */
+const WEEKLY_FROG="주간 회고 쓰기";   // 일요일 자동 개구리 이름
+const REF_TABS=[["frog","개구리"],["done","한 일"],["routine","루틴"],["rating","평점"],["lesson","레슨런"]];
+const emptyWeekly=()=>({scores:Object.fromEntries(WEEKLY_ITEMS.map(k=>[k,null])),notes:Object.fromEntries(WEEKLY_ITEMS.map(k=>[k,""])),other:"",next:""});
+function WeeklyRetro({mon,saved,loading,draft,setDraft,refData,mode,today,allTasks,onClose,onSave,backLabel="회고"}){
+  const [ref,setRef]=useState(null);
+  const [busy,setBusy]=useState(false);
+  /* 뒤에 깔린 화면까지 닫히지 않도록 먼저 받아서 멈춤 — 참고 모달이 열려 있으면 모달이 먼저 받음 */
+  useEffect(()=>{const esc=(e)=>{if(e.key==="Escape"&&!ref){e.stopPropagation();onClose();}};document.addEventListener("keydown",esc,true);return()=>document.removeEventListener("keydown",esc,true);},[onClose,ref]);
+  const base=emptyWeekly();
+  const src=draft||saved||base;
+  const form={scores:{...base.scores,...(src.scores||{})},notes:{...base.notes,...(src.notes||{})},other:src.other||"",next:src.next||""};
+  const put=(v)=>setDraft({...form,...v});
+  const filled=WEEKLY_ITEMS.some(k=>form.scores[k]||form.notes[k].trim())||form.other.trim()||form.next.trim();
+  const save=async()=>{if(!filled||busy)return;setBusy(true);
+    try{await onSave({scores:form.scores,notes:Object.fromEntries(WEEKLY_ITEMS.map(k=>[k,form.notes[k].trim()])),other:form.other.trim(),next:form.next.trim()});}
+    catch(e){}finally{setBusy(false);}};
+  const d0=fromISO(mon), d6=addDays(d0,6);
+  const range=`${d0.getMonth()+1}월 ${d0.getDate()}일 ~ ${d6.getMonth()!==d0.getMonth()?`${d6.getMonth()+1}월 `:""}${d6.getDate()}일`;
+  const R=refData;
+  const tiles=[
+    ["frog","개구리","frog","var(--green)",R.core.total?`${R.core.done}/${R.core.total}`:"없음"],
+    ["done","한 일","done","var(--green)",`${R.done.length}`],
+    ["routine","루틴","check","var(--blue)",`${R.checks}회`],
+    ["rating","평점","star","var(--orange)",R.ratingAvg==null?"없음":R.ratingAvg.toFixed(1)],
+    ["lesson","레슨런","bulb","var(--purple)",`${R.lessons.length}`],
+  ];
+  const card=(k,label,withStars)=>(
+    <section key={k} className="lcard" aria-label={label}>
+      <div className="lfield">
+        <div className="lfield-head">
+          <span className="lfield-label">{label}</span>
+          {withStars&&<span role="radiogroup" aria-label={`${label} 점수`} className="wr-stars">
+            {[1,2,3,4,5].map(n=>(
+              <button key={n} role="radio" aria-checked={form.scores[k]===n} aria-label={`${n}점`} className={"btn star"+(n<=(form.scores[k]||0)?" on":"")}
+                onClick={()=>put({scores:{...form.scores,[k]:form.scores[k]===n?null:n}})}><StarSvg size={22}/></button>))}
+          </span>}
+        </div>
+        <RichField multiline value={withStars?form.notes[k]:form[k]} label={label}
+          onChange={v=>withStars?put({notes:{...form.notes,[k]:v.slice(0,1000)}}):put({[k]:v.slice(0,1000)})}/>
+      </div>
+    </section>);
+  return(
+    <div role="dialog" aria-modal="true" aria-label={`${R.label} 회고`} className="sheet push" style={{zIndex:85,overflowY:ref?"hidden":undefined}}>
+      <header className="navbar scrolled">
+        <div className="navbar-in">
+          <button className="btn glass-ico" onClick={onClose} aria-label={`${backLabel}로 돌아가기`}><Chevron dir="l" size={20}/></button>
+          <span className="nav-title">{R.label} 회고</span>
+          <button className="btn txt strong" style={{justifySelf:"end"}} disabled={!filled||busy||loading} onClick={save}>{busy?"저장 중":"저장"}</button>
+        </div>
+      </header>
+      <div className="wrap" style={{paddingTop:4}}>
+        <p className="subtitle" style={{margin:"0 4px 4px"}}>{range}</p>
+        {/* 참고 — 이번 주 기록. 누르면 모달로 (쓰던 내용은 그대로) */}
+        <div className="ref-row" role="group" aria-label="이번 주 기록 참고">
+          {tiles.map(([id,name,ic,color,val])=>(
+            <button key={id} className="btn ref-tile" onClick={()=>setRef(id)} aria-label={`${name} ${val} 참고하기`}>
+              <span className="ref-k">{name}</span>
+              <span className="ref-v num"><span style={{color,display:"flex"}}><Icon name={ic} size={14}/></span>{val}</span>
+            </button>))}
+        </div>
+        {loading
+          ? <div aria-busy="true">{WEEKLY_ITEMS.map(k=><div key={k} className="lcard" style={{padding:"14px 18px"}}><div className="sk" style={{height:13,width:60}}/><div className="sk" style={{height:16,width:"70%",marginTop:12}}/></div>)}</div>
+          : <>
+              {WEEKLY_ITEMS.map(k=>card(k,k,true))}
+              {card("other","그 외",false)}
+              {card("next","다음 주에 해볼 것",false)}
+            </>}
+      </div>
+      {ref&&<RefSheet tab={ref} setTab={setRef} onClose={()=>setRef(null)} R={R} mode={mode} today={today} allTasks={allTasks}/>}
+    </div>
+  );
+}
+
+/* 지난주의 내가 보낸 메시지 — 지난주 회고의 '다음 주에 해볼 것'을 편지처럼. 바깥·✕·Esc로 닫음 */
+function MessageSheet({from,text,onClose}){
+  useEffect(()=>{const esc=(e)=>{if(e.key==="Escape"){e.stopPropagation();onClose();}};document.addEventListener("keydown",esc,true);return()=>document.removeEventListener("keydown",esc,true);},[onClose]);
+  return(
+    <div className="ref-back" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="지난주의 내가 보낸 메시지" className="ref-sheet msg-sheet" onClick={e=>e.stopPropagation()}>
+        <div className="msg-head">
+          <span className="msg-k"><Icon name="mail" size={16}/>{from}의 내가</span>
+          <button className="btn ref-x" onClick={onClose} aria-label="닫기">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+        </div>
+        <h2 className="msg-title">이번 주엔 이렇게 해 보자</h2>
+        <div className="msg-body"><Lines text={text}/></div>
+      </div>
+    </div>
+  );
+}
+
+/* 참고 모달 — 회고 쓰기 위에 바텀 시트로. 맨 위 세그먼트로 다른 기록으로 넘김. 바깥·✕·Esc·아래로 끌기로 닫음 */
+function RefSheet({tab,setTab,onClose,R,mode,today,allTasks}){
+  const panel=useRef(null), drag=useRef(null);
+  useEffect(()=>{const esc=(e)=>{if(e.key==="Escape"){e.stopPropagation();onClose();}};document.addEventListener("keydown",esc,true);return()=>document.removeEventListener("keydown",esc,true);},[onClose]);
+  const onStart=(e)=>{drag.current={y:e.touches[0].clientY,dy:0};};
+  const onMove=(e)=>{if(!drag.current)return;const dy=Math.max(0,e.touches[0].clientY-drag.current.y);drag.current.dy=dy;if(panel.current)panel.current.style.transform=`translateY(${dy}px)`;};
+  const onEnd=()=>{const dy=drag.current?.dy||0;drag.current=null;if(dy>90)onClose();else if(panel.current)panel.current.style.transform="";};
+  const title=REF_TABS.find(t=>t[0]===tab)?.[1]||"";
+  const dLabel=(iso)=>{const x=fromISO(iso);return iso===today?"오늘":`${x.getMonth()+1}월 ${x.getDate()}일 ${wdOf(iso)}요일`;};
+  let body=null;
+  if(tab==="frog") body=<TaskDashboard tasks={allTasks} big={R.big} today={today} curMon={fromISO(R.mon)} noHistory/>;
+  if(tab==="done") body=<WorkLog items={R.done} mode={mode} today={today} label={R.label}/>;
+  if(tab==="routine") body=R.routines.length
+    ? <section className="group" style={{marginTop:12}}><div className="cells">
+        {R.routines.map(r=>(
+          <div key={r.id} className="cell"><div className="cell-body">
+            <div className="cell-main"><div className="cell-title">{r.name}</div><div className="cell-sub">지난주 {r.pc}회</div></div>
+            <span className={"cell-value num"+(r.c>=r.t?" met":"")}>{Math.min(r.c,r.t)}/{r.t}</span>
+          </div></div>))}
+      </div></section>
+    : <p className="group-foot" style={{marginTop:20}}>루틴이 없어요</p>;
+  if(tab==="rating") body=<>
+      <div className="card" style={{marginTop:12}}>
+        <div className="card-head" style={{color:"var(--orange)"}}><Icon name="star" size={16}/>평균</div>
+        <div className="value"><span className="num">{R.ratingAvg==null?"없어요":R.ratingAvg.toFixed(1)}</span>{R.ratingAvg!=null&&<small>점</small>}</div>
+      </div>
+      <section className="group"><div className="cells">
+        {R.ratingDays.filter(x=>x.d<=today).reverse().map(x=>(
+          <div key={x.d} className="cell"><div className="cell-body">
+            <span className="cell-title">{dLabel(x.d)}</span>
+            {x.v?<Stars n={x.v} size={13}/>:<span className="cell-value">—</span>}
+          </div></div>))}
+      </div></section></>;
+  if(tab==="lesson") body=<LessonsList lessons={R.lessons} today={today} readOnly/>;
+  return(
+    <div className="ref-back" onClick={onClose}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={`${title} 참고`} className="ref-sheet" onClick={e=>e.stopPropagation()}>
+        <div className="ref-head" onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd}>
+          <span className="ref-grip" aria-hidden="true"/>
+          <div className="ref-head-row">
+            <div className="seg" role="tablist" aria-label="참고할 기록">
+              {REF_TABS.map(([id,name])=>(
+                <button key={id} role="tab" aria-selected={tab===id} className={"btn seg-b"+(tab===id?" on":"")} onClick={()=>setTab(id)}>{name}</button>))}
+            </div>
+            <button className="btn ref-x" onClick={onClose} aria-label="닫기">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          </div>
+        </div>
+        <div className="ref-body">{body}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ── 이번 주 한 일 — 끝낸 과업을 프로젝트·과제별로 묶어 보여 줌 (주간 회고 때 무엇을 어떻게 진행했는지)
+   묶기는 /api/worklog(Claude, 없으면 규칙). 같은 목록이면 기기에 저장해 둔 묶음을 바로 씀 ── */
+function WorkLog({items,loading,mode,today,label}){
+  const key=items.map(t=>`${t.id}:${t.title}`).sort().join("|");
+  const [groups,setGroups]=useState(null);
+  useEffect(()=>{
+    if(loading) return;
+    let alive=true;
+    if(!items.length){setGroups([]);return;}
+    try{const c=JSON.parse(LS.get("wr_worklog")||"{}");if(c.key===key&&c.source==="ai"){setGroups(c.groups);return;}}catch{}
+    setGroups(null);
+    const list=items.map(t=>({id:t.id,title:t.title,date:t.date}));
+    /* Claude가 묶은 결과만 기기에 저장 — 규칙 결과는 다음에 다시 물어봄(키가 생기면 바로 Claude로) */
+    const done=(g,source)=>{if(!alive)return;setGroups(g);if(source==="ai")LS.set("wr_worklog",JSON.stringify({key,groups:g,source}));};
+    if(mode==="notion") api("/api/worklog",{method:"POST",body:JSON.stringify({week:label,tasks:list})})
+      .then(r=>done(r.groups||[],r.source),()=>done(groupTasksByRules(list)));
+    else done(groupTasksByRules(list));
+    return()=>{alive=false;};
+  },[key,loading]);
+  if(loading||groups==null) return <div style={{marginTop:12}}><SkeletonList rows={3}/><SkeletonList rows={2}/></div>;
+  if(!items.length) return <section className="group" style={{marginTop:12}}><div className="cells"><div className="cell"><div className="cell-body">
+    <span className="cell-sub" style={{margin:0}}>아직 끝낸 일이 없어요</span></div></div></div></section>;
+  const byId=new Map(items.map(t=>[t.id,t]));
+  /* 묶음 밖으로 빠진 과업(묶은 뒤에 새로 끝낸 것 등)은 '그 밖의 일'로 */
+  const used=new Set();
+  const gs=groups.map(g=>({title:g.title,items:g.ids.map(id=>byId.get(id)).filter(t=>t&&!used.has(t.id)&&used.add(t.id))})).filter(g=>g.items.length);
+  const rest=items.filter(t=>!used.has(t.id));
+  if(rest.length){const o=gs.find(g=>g.title===OTHER_WORK);if(o)o.items.push(...rest);else gs.push({title:OTHER_WORK,items:rest});}
+  const tail=(g)=>g.title===OTHER_WORK?2:g.title==="개인"?1:0;
+  gs.sort((a,b)=>tail(a)-tail(b)||b.items.length-a.items.length);
+  const dLabel=(iso)=>{const x=fromISO(iso);return iso===today?"오늘":`${x.getMonth()+1}월 ${x.getDate()}일 ${wdOf(iso)}요일`;};
+  return(<>
+    {gs.map((g,gi)=>(
+      <section key={g.title+gi} className="group" style={gi===0?{marginTop:12}:undefined}>
+        <div className="group-head small"><h2>{g.title}</h2><span className="group-side num">{g.items.length}개</span></div>
+        <div className="cells">
+          {[...g.items].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(t=>(
+            <div key={t.id} className="cell">
+              {t.big&&<span style={{flex:"0 0 auto"}} aria-label="이번 주 목표"><Frog eaten size={20}/></span>}
+              <div className="cell-body"><div className="cell-main">
+                <div className="cell-title">{t.title}</div>
+                <div className="cell-sub">{t.big?"이번 주 목표":dLabel(t.date)}</div>
+              </div></div>
+            </div>))}
+        </div>
+      </section>))}
+  </>);
+}
+
+/* ── 회고 개구리 카드 — 왼쪽: 큰 개구리·작은 개구리 숫자 나란히 / 오른쪽: 연못처럼 큰 개구리 줄 위, 먹은 작은 개구리 아래 ── */
+function FrogCard({big,core,loading,onOpen}){
+  const bigDone=big.filter(t=>t.done).length, small=Math.min(core.done,12);
+  const stat=(label,d,t)=>(
+    <div className="frog-stat"><span className="frog-stat-k">{label}</span>
+      {t?<span className="sum-value"><span className="num">{d}/{t}</span><small>개</small></span>:<span className="frog-stat-none">없어요</span>}</div>);
+  return(
+    <button className="btn sum-card" onClick={onOpen} aria-label="개구리 자세히 보기" aria-busy={loading||undefined}>
+      <div className="sum-head">
+        <span className="sum-title" style={{color:"var(--green)"}}><Icon name="frog" size={19}/>개구리</span>
+        <span className="sum-meta">이번 주<Chevron size={15}/></span>
+      </div>
+      {loading
+        ? <div className="sum-body"><div style={{display:"flex",gap:24}}><div className="sk" style={{height:44,width:80}}/><div className="sk" style={{height:44,width:80}}/></div></div>
+        : <div className="sum-body">
+            <div className="frog-stats">{stat("큰 개구리",bigDone,big.length)}{stat("작은 개구리",core.done,core.total)}</div>
+            {(big.length>0||small>0)&&
+              <span className="frog-pond" role="img" aria-label={`큰 개구리 ${big.length}개 중 ${bigDone}개, 작은 개구리 ${core.done}개 먹음`}>
+                {big.length>0&&<span className="pond-big">{big.map((t,i)=><span key={t.id} className="frog-pop" style={{animationDelay:`${i*90}ms`}}><Frog eaten={t.done} size={28}/></span>)}</span>}
+                {small>0&&<span className="pond-small">{Array.from({length:small},(_,i)=><span key={i} className="frog-pop" style={{animationDelay:`${big.length*90+i*45}ms`}}><Frog eaten size={13}/></span>)}</span>}
+              </span>}
+          </div>}
+    </button>
+  );
+}
+
+/* 하루 평점 목록 — 최근 평가한 날 */
+function RatingHistory({ratings,today}){
+  const days=Object.keys(ratings).filter(d=>d<=today&&ratings[d]).sort().reverse().slice(0,20);
+  if(!days.length) return <p className="group-foot" style={{marginTop:20}}>아직 평가한 날이 없어요. 오늘 탭의 하루 평가하기에서 남길 수 있어요.</p>;
+  return(
+    <section className="group">
+      <div className="group-head small"><h2>지난 평가</h2></div>
+      <div className="cells">
+        {days.map(d=>{const x=fromISO(d);return(
+          <div key={d} className="cell"><div className="cell-body">
+            <span className="cell-title">{x.getMonth()+1}월 {x.getDate()}일 <span style={{color:"var(--label2)"}}>{wdOf(d)}요일</span></span>
+            <Stars n={ratings[d]} size={15}/>
+          </div></div>);})}
+      </div>
+    </section>
+  );
+}
+
+/* ── 아이콘 — SF Symbols 느낌의 단순한 선 아이콘 ── */
+function Icon({name,size=22}){
+  const p={width:size,height:size,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round","aria-hidden":true};
+  if(name==="check") return <svg {...p}><circle cx="5" cy="6.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="5" cy="17.5" r="1.6" fill="currentColor" stroke="none"/><path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20"/></svg>;
+  if(name==="bulb") return <svg {...p}><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>;
+  if(name==="chart") return <svg {...p}><path d="M5 20V12M10 20V5M15 20v-9M20 20V8"/></svg>;
+  if(name==="flame") return <svg {...p}><path d="M12 21c3.9 0 6.5-2.7 6.5-6.4 0-3.3-2.3-5.6-3.8-7.6-.4 1.9-1.5 3-2.7 3.5.2-2.8-1-5.4-3.4-7.5-.3 3.5-4.1 6.2-4.1 11.6C4.5 18.3 7.6 21 12 21z"/></svg>;
+  if(name==="done") return <svg {...p}><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3 10.8 15l5-5.6"/></svg>;
+  if(name==="mail") return <svg {...p}><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7 7.5 6 7.5-6"/></svg>;
+  if(name==="pencil") return <svg {...p}><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>;
+  if(name==="flag") return <svg {...p}><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>;
+  if(name==="frog") return <svg {...p}><path d="M7.6 4.6a2.9 2.9 0 0 1 2.7 1.9h3.4a2.9 2.9 0 1 1 4.6 3.1c1.6 1.2 2.6 2.9 2.6 4.8 0 3.4-3.7 5.4-8.9 5.4s-8.9-2-8.9-5.4c0-1.9 1-3.6 2.6-4.8a2.9 2.9 0 0 1 1.9-5z"/><path d="M9 15c1.8 1 4.2 1 6 0"/></svg>;
+  if(name==="star") return <svg {...p} fill="currentColor" stroke="none"><path d={STAR}/></svg>;
+  return null;
+}
+function Chevron({dir="r",size=20}){
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={dir==="l"?"M15 5l-7 7 7 7":"M9 5l7 7-7 7"}/></svg>;
+}
+/* 체크박스 — 둥근 네모, 체크하면 파랑 채움 + 흰 체크 */
+function CheckBox({on}){
+  return <span className={"cbox"+(on?" on":"")} aria-hidden="true">
+    {on&&<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.3 5.8 10 11 4.2" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+  </span>;
+}
+
+/* ── 로딩: 실제 화면과 같은 자리의 뼈대 ── */
+function LoadingView(){
+  return(
+    <div className="fade" role="status" aria-label="불러오는 중">
+      <div className="sk" style={{height:22,width:90,margin:"26px 16px 10px"}}/>
+      <div className="sk" style={{height:180,borderRadius:10}}/>
+      <div className="sk" style={{height:22,width:110,margin:"30px 16px 10px"}}/>
+      <div className="sk" style={{height:240,borderRadius:10}}/>
+    </div>
+  );
+}
+
+/* ── 루틴 체크 요약 (건강 앱 요약 카드처럼) ──
+   이번 주 누적 체크와 지난주 같은 요일까지의 누적 비교 (지난주 점선 / 이번 주 실선) */
+function PaceCard({p}){
+  const [hi,setHi]=useState(null);
+  if(!p) return null;
+  const {todayIdx,cur,prev,now}=p;
+  const W=560,H=96,PX=10,PT=10,PB=6;
+  const last=DAYS.length-1;
+  const max=Math.max(prev[last],now,1);
+  const X=(i)=>PX+(W-PX*2)*i/last, Y=(v)=>PT+(H-PT-PB)*(1-v/max);
+  const pts=(arr,n)=>arr.slice(0,n).map((v,i)=>`${X(i)},${Y(v)}`).join(" ");
+  const pick=(e)=>{const r=e.currentTarget.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W;
+    setHi(Math.max(0,Math.min(last,Math.round((x-PX)/((W-PX*2)/last)))));};
+  return(<>
+    <div className="card" style={{marginTop:8}}>
+      <div className="card-head" style={{color:"var(--blue)"}}><Icon name="check" size={17}/>이번 주 체크</div>
+      <div className="value"><span className="num">{now}</span><small>회</small></div>
+      <div style={{position:"relative",marginTop:14}} onPointerMove={pick} onPointerDown={pick}
+        onPointerLeave={e=>{if(e.pointerType==="mouse")setHi(null);}}>
+        {hi!=null&&
+          <div className="tip" style={{left:`${X(hi)/W*100}%`,transform:`translate(${hi<=0?"-8%":hi>=last?"-92%":"-50%"},-100%)`}}>
+            <div style={{fontWeight:600}}>{DAYS[hi]}요일까지</div>
+            <div>이번 주 <b className="num">{hi<=todayIdx?`${cur[hi]}회`:"–"}</b></div>
+            <div style={{color:"var(--label2)"}}>지난주 <span className="num">{prev[hi]}회</span></div>
+          </div>}
+        <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{display:"block",overflow:"visible",touchAction:"pan-y"}} aria-hidden="true">
+          {[0,.5,1].map(f=><line key={f} x1={PX} x2={W-PX} y1={Y(max*f)} y2={Y(max*f)} stroke="var(--sep)" strokeWidth="1"/>)}
+          {hi!=null&&<line x1={X(hi)} x2={X(hi)} y1={PT-6} y2={H-PB+2} stroke="var(--label3)" strokeWidth="1"/>}
+          <polyline points={pts(prev,DAYS.length)} fill="none" stroke="var(--gray2)" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" strokeLinejoin="round"/>
+          <polyline points={pts(cur,todayIdx+1)} fill="none" stroke="var(--blue)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+          {hi!=null&&<circle cx={X(hi)} cy={Y(prev[hi])} r="4" fill="var(--gray2)"/>}
+          {hi!=null&&hi<todayIdx&&<circle cx={X(hi)} cy={Y(cur[hi])} r="4" fill="var(--blue)"/>}
+          <circle cx={X(todayIdx)} cy={Y(now)} r="5.5" fill="var(--blue)" stroke="var(--cell)" strokeWidth="2.5"/>
+        </svg>
+      </div>
+      <div className="axis" style={{padding:`6px ${PX/W*100}% 0`}}>
+        {DAYS.map((d,i)=><span key={d} className={i===todayIdx?"on":undefined} style={{opacity:i>todayIdx?.45:1}}>{d}</span>)}
+      </div>
+    </div>
+  </>);
+}
+
+/* ── 잔디 ── 세로 5칸(월~금) × N주 */
+const GRASS_BG={full:"var(--blue)",part:"rgba(var(--blue-rgb),.32)",empty:"var(--fill)",pre:"var(--fill2)",off:"var(--fill2)",future:"transparent"};
+function Grass({cell,endISO,weeks,today,gap=3,radius=3}){
+  const endMon=mondayOf(fromISO(endISO));
+  const cols=Array.from({length:weeks},(_,i)=>addDays(endMon,-(weeks-1-i)*7));
+  /* 월 라벨은 주말 포함 7일 안에 1일이 있는지로 판단 (1일이 주말이어도 표시) */
+  const firstOf=cols.map(m=>Array.from({length:7},(_,i)=>toISO(addDays(m,i))).find(x=>x.endsWith("-01")));
+  /* 그 주에 1일이 있으면 월 표시. 첫 칸은 바로 옆 칸에 월 표시가 없을 때만 (글자 겹침 방지) */
+  const monthAt=cols.map((m,i)=>firstOf[i]?fromISO(firstOf[i]).getMonth()+1:i===0&&!firstOf[1]?m.getMonth()+1:null);
+  const lab={fontSize:11,color:"var(--label2)",lineHeight:1,whiteSpace:"nowrap"};
+  const kids=[<span key="dm"/>];
+  DAYS.forEach((d,i)=>kids.push(<span key={"d"+i} style={{...lab,display:"flex",alignItems:"center",paddingRight:4,visibility:i%2===0?"visible":"hidden"}}>{d}</span>));
+  cols.forEach((m,ci)=>{
+    kids.push(<span key={"m"+ci} style={{...lab,width:0,overflow:"visible",alignSelf:"end"}}>{monthAt[ci]?`${monthAt[ci]}월`:""}</span>);
+    weekDatesFrom(m).forEach(iso=>{
+      const st=cell(iso);
+      kids.push(<span key={iso} title={iso} style={{aspectRatio:"1",borderRadius:radius,background:GRASS_BG[st],
+        boxShadow:iso===today?"0 0 0 1.5px var(--label)":"none"}}/>);
+    });
+  });
+  return(
+    <div style={{display:"grid",gridTemplateColumns:`auto repeat(${weeks},minmax(0,1fr))`,
+      gridTemplateRows:`16px repeat(${DAYS.length},auto)`,gridAutoFlow:"column",columnGap:gap,rowGap:gap,minWidth:0}}>
+      {kids}
+    </div>
+  );
+}
+
+/* 회고 목록의 한 행 — 이름 + 연속 기록 | 최근 3주 잔디 · 누르면 상세 */
+function ItemRow({st,today,onOpen}){
+  const mon0=addDays(mondayOf(fromISO(today)),-14);
+  const weeks=[0,1,2].map(i=>weekDatesFrom(addDays(mon0,i*7)));
+  return(
+    <button className="btn cell tap" onClick={onOpen} aria-label={`${st.h.name} 자세히 보기`}>
+      <div className="cell-body">
+        <div className="cell-main">
+          <div className="cell-title" style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{st.h.name}</div>
+          <div className="cell-sub">
+            이번 주 {Math.min(st.wc,st.t)}/{st.t}
+            {st.cur>0&&<span className="streak"><Icon name="flame" size={13}/>{st.cur}{st.unit} 연속</span>}
+          </div>
+        </div>
+        <div aria-hidden="true" style={{display:"grid",gridTemplateColumns:`repeat(${DAYS.length},10px)`,gap:3,flex:"0 0 auto"}}>
+          {weeks.flat().map(iso=>{const k=st.cell(iso);return <span key={iso} style={{width:10,height:10,borderRadius:2.5,
+            background:GRASS_BG[k],boxShadow:iso===today?"0 0 0 1.5px var(--label)":"none"}}/>;})}
+        </div>
+        <span className="disclosure"><Chevron size={14}/></span>
+      </div>
+    </button>
+  );
+}
+
+/* ── 루틴 상세 ── 잔디 · 통계 · 월별 기록 (iOS 푸시 화면처럼) */
+const PAGE_WEEKS=22;
+function ItemDetail({st,today,isNotion,onClose,backLabel="통계"}){
+  const [page,setPage]=useState(0);
+  const maxPage=Math.floor(52/PAGE_WEEKS);
+  const endISO=toISO(addDays(mondayOf(fromISO(today)),-7*PAGE_WEEKS*page+6));
+  const startISO=toISO(addDays(fromISO(endISO),-(7*PAGE_WEEKS-1)));
+  const md=(iso)=>{const d=fromISO(iso);return `${d.getFullYear()!==fromISO(today).getFullYear()?`${d.getFullYear()}년 `:""}${d.getMonth()+1}월 ${d.getDate()}일`;};
+  useEffect(()=>{const esc=(e)=>{if(e.key==="Escape")onClose();};document.addEventListener("keydown",esc);return()=>document.removeEventListener("keydown",esc);},[onClose]);
+
+  const byMonth=[]; for(const iso of st.records){const k=iso.slice(0,7);let g=byMonth[byMonth.length-1];if(!g||g.k!==k){g={k,items:[]};byMonth.push(g);}g.items.push(iso);}
+  const row=(label,value,sub)=>(
+    <div className="cell"><div className="cell-body">
+      <div className="cell-main"><div className="cell-title">{label}</div>{sub&&<div className="cell-sub">{sub}</div>}</div>
+      <span className="cell-value num">{value}</span>
+    </div></div>
+  );
+  return(
+    <div role="dialog" aria-modal="true" aria-label={`${st.h.name} 기록`} className="sheet">
+      <header className="navbar scrolled" style={{position:"sticky"}}>
+        <div className="navbar-in">
+          <button className="btn glass-ico" onClick={onClose} aria-label={`${backLabel}(으)로 돌아가기`}><Chevron dir="l" size={20}/></button>
+          <span className="nav-title">{st.h.name}</span>
+          {isNotion
+            ? <a className="btn txt" style={{justifySelf:"end"}} href={`https://www.notion.so/${String(st.h.id).replace(/-/g,"")}`} target="_blank" rel="noopener noreferrer" aria-label="노션에서 편집">편집</a>
+            : <span/>}
+        </div>
+      </header>
+      <div className="wrap" style={{paddingTop:8}}>
+        <div className="card">
+          <div className="card-head" style={{color:"var(--blue)"}}><Icon name="check" size={17}/>{freqLabel(st.h)}</div>
+          <div style={{marginTop:12}}><Grass cell={st.cell} endISO={endISO} weeks={PAGE_WEEKS} today={today}/></div>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:12}}>
+            <button className="btn nav-ico" onClick={()=>setPage(p=>Math.min(maxPage,p+1))} disabled={page>=maxPage} aria-label="이전 기간"><Chevron dir="l"/></button>
+            <span style={{fontSize:13,color:"var(--label2)"}}>{md(startISO)} – {md(endISO>today?today:endISO)}</span>
+            <button className="btn nav-ico" onClick={()=>setPage(p=>Math.max(0,p-1))} disabled={page===0} aria-label="다음 기간"><Chevron dir="r"/></button>
+          </div>
+        </div>
+
+        <section className="group" style={{marginTop:20}}>
+          <div className="cells">
+            {row("연속 기록",`${st.cur}${st.unit}`,`가장 길었던 건 ${st.best}${st.unit}`)}
+            {row("전체 체크",`${st.total}회`,`${md(st.startISO)}부터`)}
+            {row("이번 주",`${Math.min(st.wc,st.t)}/${st.t}`,st.wc>=st.t?"목표를 채웠어요":`${st.t-st.wc}회 남았어요`)}
+            {row("목표를 채운 주",st.elig?`${st.ok}주`:"–",st.elig?`최근 ${st.elig}주 가운데`:"아직 지난 기록이 없어요")}
+          </div>
+        </section>
+
+        {byMonth.length===0
+          ? <p className="group-foot" style={{marginTop:24}}>아직 체크한 날이 없어요.</p>
+          : byMonth.slice(0,6).map(g=>{
+              const [y,m]=g.k.split("-");
+              return(
+                <section key={g.k} className="group">
+                  <div className="group-head small"><h2>{y}년 {Number(m)}월</h2><span className="group-side num">{g.items.length}회</span></div>
+                  <div className="cells">
+                    {g.items.map(iso=>{const d=fromISO(iso);return(
+                      <div key={iso} className="cell"><div className="cell-body">
+                        <span className="cell-title">{d.getMonth()+1}월 {d.getDate()}일</span>
+                        <span className="cell-value">{wdOf(iso)}요일</span>
+                      </div></div>);})}
+                  </div>
+                </section>
+              );
+            })}
+      </div>
+    </div>
+  );
+}
+
+/* 순서가 바뀐 줄을 제자리에서 새 자리로 미끄러지게(FLIP). 줄마다 data-flip="id"
+   — 그리기 직후 지난번 위치와의 차이만큼 되돌렸다가 0으로 움직임. 모션 줄이기 설정에선 끔 */
+function useFlip(ref){
+  const prev=useRef(new Map());
+  useLayoutEffect(()=>{
+    const box=ref.current; if(!box) return;
+    const top0=box.getBoundingClientRect().top, now=new Map();
+    box.querySelectorAll(":scope>[data-flip]").forEach(el=>now.set(el.dataset.flip,el.getBoundingClientRect().top-top0));
+    const still=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if(!still) box.querySelectorAll(":scope>[data-flip]").forEach(el=>{
+      const was=prev.current.get(el.dataset.flip), dy=was==null?0:was-now.get(el.dataset.flip);
+      if(Math.abs(dy)>1) el.animate([{transform:`translateY(${dy}px)`},{transform:"none"}],{duration:320,easing:"cubic-bezier(.2,.8,.2,1)"});
+    });
+    prev.current=now;
+  });
+}
+
+/* 할 일 정렬 — 고정 → 안 한 일 → 우선순위(핵심·높음·보통·Backlog·없음), 같은 묶음 안에선 순서(order), 없으면 불러온 순서 */
+const P_RANK={핵심:0,높음:1,보통:2,Backlog:3,낮음:3};
+const sameGroup=(a,b)=>stageOf(a)===stageOf(b)&&(P_RANK[a.priority]??4)===(P_RANK[b.priority]??4);
+/* 정렬 단계 — 고정 → 핵심(오늘의 개구리는 끝내도 위에 남음) → 안 한 일 → 끝낸 일 */
+const stageOf=(t)=>t.pinned?(t.done?.5:0):t.priority==="핵심"?1:t.done?3:2;
+function sortTasks(list){
+  return list.map((t,i)=>({t,i})).sort((a,b)=>stageOf(a.t)-stageOf(b.t)
+    ||(P_RANK[a.t.priority]??4)-(P_RANK[b.t.priority]??4)||(a.t.order??1e6+a.i)-(b.t.order??1e6+b.i)).map(({t})=>t);
+}
+
+/* ── 이번 주 큰 개구리 — 이번 주 안에 반드시 끝낼 일(최대 3개, 금요일 마감) ──
+   개구리를 누르면 먹음(완료), 이름은 그 자리에서 고침, ⋯에 위로·아래로(순서)·삭제. 비어 있으면 지난주 못 끝낸 것을 이어 올 수 있음 */
+const BIG_MAX=3;
+function BigFrogs({items,loading,carry=[],onAdd,onToggle,onRename,onMove,onDelete,onCarry}){
+  const [draft,setDraft]=useState("");
+  const [edit,setEdit]=useState(null);
+  const [more,setMore]=useState(null);
+  const add=()=>{const t=draft.trim();if(!t||items.length>=BIG_MAX)return;onAdd(t);setDraft("");};
+  const commit=()=>{if(!edit)return;const t=items.find(x=>x.id===edit.id),v=edit.text.trim();if(t&&v&&v!==t.title)onRename(t,v);setEdit(null);};
+  const done=items.filter(t=>t.done).length;
+  const listRef=useRef(null); useFlip(listRef);
+  return(
+    <section className="group">
+      <div className="group-head">
+        <h2>이번 주 목표</h2>
+        <span className="group-side">{items.length>0&&<span className="num">{done}/{items.length}</span>}</span>
+      </div>
+      <div className="cells" ref={listRef}>
+        {loading&&<SkeletonCell check w={58}/>}
+        {!loading&&items.map(t=>(
+          <div key={t.id} className="cell" data-flip={t.id}>
+            <button className="btn big-frog" role="checkbox" aria-checked={t.done} aria-label={`${t.title} ${t.done?"먹음":"아직"}`} onClick={()=>onToggle(t)}>
+              <Frog eaten={t.done} size={26}/></button>
+            <div className="cell-body">
+              {edit?.id===t.id
+                ? <input className="cell-input" autoFocus value={edit.text} maxLength={200} aria-label="큰 개구리 이름"
+                    onChange={e=>setEdit({id:t.id,text:e.target.value})} onBlur={commit}
+                    onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();commit();}if(e.key==="Escape")setEdit(null);}}/>
+                : <button className={"btn cell-title edit"+(t.done?" done":"")} onClick={()=>setEdit({id:t.id,text:t.title})}>{t.title}</button>}
+              {
+                <button className="btn more" aria-label={`${t.title} 더보기`} aria-haspopup="menu"
+                  onClick={(e)=>{e.stopPropagation();setMore({t,rect:e.currentTarget.getBoundingClientRect()});}}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.6"/><circle cx="7.6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="16.4" cy="12" r="1.3" fill="currentColor"/></svg>
+                </button>}
+            </div>
+          </div>))}
+        {!loading&&items.length===0&&carry.length>0&&
+          <button className="btn cell tap" onClick={()=>onCarry(carry)}>
+            <span className="lead-ico" style={{background:"var(--green)"}}><Icon name="frog" size={16}/></span>
+            <div className="cell-body"><div className="cell-main"><div className="cell-title">지난주에서 이어 하기</div>
+              <div className="cell-sub">못 끝낸 큰 개구리 {carry.length}개</div></div><span className="disclosure"><Chevron size={14}/></span></div>
+          </button>}
+        {!loading&&items.length<BIG_MAX&&
+          <div className="cell">
+            <span className="add-ico" aria-hidden="true"/>
+            <div className="cell-body">
+              <input className="cell-input" value={draft} maxLength={200} enterKeyHint="done"
+                placeholder={items.length?"하나 더 추가":"이번 주 반드시 끝낼 일"} aria-label="새 큰 개구리"
+                onChange={e=>setDraft(e.target.value)}
+                onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();add();}}}/>
+            </div>
+          </div>}
+      </div>
+      {more&&(()=>{const idx=items.findIndex(x=>x.id===more.t.id);return(
+      <Popover rect={more.rect} rows={1+(idx>0?1:0)+(idx<items.length-1?1:0)} label="이번 주 목표 더보기" onClose={()=>setMore(null)}>
+        {idx>0&&<button role="menuitem" className="btn pop-row" onClick={()=>{const t=more.t;setMore(null);onMove(items,t,-1);}}>위로 올리기</button>}
+        {idx<items.length-1&&<button role="menuitem" className="btn pop-row" onClick={()=>{const t=more.t;setMore(null);onMove(items,t,1);}}>아래로 내리기</button>}
+        <button role="menuitem" className="btn pop-row danger" onClick={()=>{const t=more.t;setMore(null);onDelete(t);}}>삭제하기</button>
+      </Popover>);})()}
+    </section>
+  );
+}
+
+/* ── 오늘 할 일 ── 둥근 체크 = 노션 '완료', 이름을 누르면 바로 고침, 맨 아래에서 새로 추가 (미리 알림 앱처럼) */
+/* 노션 선택지 색 이름 → 태그 색 (노션 팔레트와 같은 이름만 받음) */
+const NOTION_COLORS=["default","gray","brown","orange","yellow","green","blue","purple","pink","red"];
+function TasksSection({title,tasks,err,dbUrl,loading,priorities=[],onAdd,onToggle,onRename,onPriority,onDuplicate,onTomorrow,onDelete,onMoveUndone,onPin,onMove,onOpenWeekly}){
+  const sorted=sortTasks(tasks);
+  const listRef=useRef(null); useFlip(listRef);
+  const groupOf=(t)=>sorted.filter(x=>sameGroup(x,t));
+  const [manage,setManage]=useState(null);   // 관리하기 메뉴 위치
+  const undone=tasks.filter(t=>!t.done&&t.priority!=="핵심");   // 핵심은 그날의 기록이라 옮기지 않음
+  const [draft,setDraft]=useState("");
+  /* 새 할 일은 우선순위 '낮음'(없으면 마지막 선택지)으로 저장 — 입력 줄엔 태그를 보이지 않고, 추가된 뒤 태그를 눌러 바꿈 */
+  const defPrio=(priorities.find(o=>o.name==="Backlog")||priorities.find(o=>o.name==="낮음")||priorities[priorities.length-1])?.name||"";
+  const [pop,setPop]=useState(null);     // { id: 과업 id, rect }
+  const [more,setMore]=useState(null);   // ⋯ 메뉴 { t, rect }
+  const [edit,setEdit]=useState(null);   // { id, text }
+  const add=()=>{const t=draft.trim();if(!t)return;onAdd(t,defPrio);setDraft("");};
+  const openPop=(id,e)=>{e.stopPropagation();setPop({id,rect:e.currentTarget.getBoundingClientRect()});};
+  const tagOf=(name,color,onClick,label)=>(
+    <PrioTag as="button" name={name} color={color} aria-haspopup="menu" aria-label={label} onClick={onClick}/>);
+  const commit=()=>{
+    if(!edit) return;
+    const t=tasks.find(x=>x.id===edit.id), v=edit.text.trim();
+    if(t&&v&&v!==t.title) onRename(t,v);
+    setEdit(null);
+  };
+  const done=tasks.filter(t=>t.done).length;
+  return(
+    <section className="group">
+      <div className="group-head">
+        <h2>{title}</h2>
+        <span className="group-side">
+          {tasks.length>0&&<span className="num">{done}/{tasks.length}</span>}
+          {/* 우선순위·마감일 바꾸기, 삭제는 노션 과업 목록에서 */}
+          <button className="btn txt" aria-haspopup="menu" onClick={(e)=>{e.stopPropagation();setManage(e.currentTarget.getBoundingClientRect());}}>관리하기</button>
+        </span>
+      </div>
+      {err&&<div className="banner" style={{margin:"0 0 8px"}}>{err}</div>}
+      <div className="cells" ref={listRef}>
+        {loading&&[0,1,2].map(i=><SkeletonCell key={i} check w={[62,48,70][i]}/>)}
+        {/* 고정 → 안 한 일 → 우선순위 순, 같은 묶음 안에선 내가 정한 순서(⋯ 위로·아래로) */}
+        {!loading&&sorted.map(t=>(
+          <div key={t.id} className="cell" data-flip={t.id}>
+            <span role="checkbox" aria-checked={t.done} aria-label={t.title} tabIndex={0} className="hit"
+              onClick={()=>onToggle(t)}
+              onKeyDown={e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();onToggle(t);}}}>
+              {/* 핵심 과업 = 그날의 개구리 — 체크박스 대신 개구리, 끝내면 초록으로 먹음 */}
+              {t.priority==="핵심"?<span className="task-frog"><Frog eaten={t.done} size={24}/></span>:<CheckBox on={t.done}/>}</span>
+            <div className="cell-body">
+              {edit?.id===t.id
+                ? <input className="cell-input" autoFocus value={edit.text} maxLength={200} aria-label="할 일 이름"
+                    onChange={e=>setEdit({id:t.id,text:e.target.value})} onBlur={commit}
+                    onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();commit();}if(e.key==="Escape")setEdit(null);}}/>
+                : <button className={"btn cell-title edit"+(t.done?" done":"")} onClick={()=>setEdit({id:t.id,text:t.title})}>{t.title}</button>}
+              {t.pinned&&<svg className="pin-ico" width="12" height="12" viewBox="0 0 24 24" aria-label="고정됨"><path d="M14.5 3 21 9.5l-2.2.7-3.6 3.6.4 4.9-1.5 1.5-4.2-4.2L5 21l-.9-.9 5-4.9-4.2-4.2 1.5-1.5 4.9.4 3.6-3.6z" fill="currentColor"/></svg>}
+              {priorities.length>0&&(t.priority
+                ? tagOf(t.priority,t.priorityColor,(e)=>openPop(t.id,e),`우선순위 ${t.priority}, 바꾸기`)
+                : <button className="btn prio-blank" aria-haspopup="menu" aria-label="우선순위 정하기" onClick={(e)=>openPop(t.id,e)}/>)}
+              {
+                <button className="btn more" aria-label={`${t.title} 더보기`} aria-haspopup="menu"
+                  onClick={(e)=>{e.stopPropagation();setMore({t,rect:e.currentTarget.getBoundingClientRect()});}}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.6"/><circle cx="7.6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="16.4" cy="12" r="1.3" fill="currentColor"/></svg>
+                </button>}
+            </div>
+          </div>
+        ))}
+        <div className="cell">
+          <span className="add-ico" aria-hidden="true"/>
+          <div className="cell-body">
+            <input className="cell-input" value={draft} maxLength={200} placeholder="할 일 추가" enterKeyHint="done"
+              aria-label="새 할 일" onChange={e=>setDraft(e.target.value)}
+              onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();add();}}}/>
+          </div>
+        </div>
+      </div>
+      {manage&&<Popover rect={manage} rows={dbUrl?2:1} label="할 일 관리" onClose={()=>setManage(null)}>
+        {dbUrl&&<a role="menuitem" className="btn pop-row" href={dbUrl} target="_blank" rel="noopener noreferrer" onClick={()=>setManage(null)}>노션 이동하기</a>}
+        <button role="menuitem" className="btn pop-row" disabled={!undone.length} onClick={()=>{setManage(null);onMoveUndone(undone);}}>
+          <span>못 한 일 미루기</span><span className="pop-count num">{undone.length||""}</span></button>
+      </Popover>}
+      {more&&(()=>{const g=groupOf(more.t), gi=g.findIndex(x=>x.id===more.t.id), up=gi>0, down=gi<g.length-1;return(
+      <Popover rect={more.rect} rows={4+(up?1:0)+(down?1:0)+(more.t.title===WEEKLY_FROG&&onOpenWeekly?1:0)} label="할 일 더보기" onClose={()=>setMore(null)}>
+        {more.t.title===WEEKLY_FROG&&onOpenWeekly&&<button role="menuitem" className="btn pop-row" onClick={()=>{setMore(null);onOpenWeekly();}}>회고 쓰러 가기</button>}
+        <button role="menuitem" className="btn pop-row" onClick={()=>{const t=more.t;setMore(null);onPin(t);}}>{more.t.pinned?"고정 해제":"맨 위에 고정"}</button>
+        {up&&<button role="menuitem" className="btn pop-row" onClick={()=>{const t=more.t;setMore(null);onMove(g,t,-1);}}>위로 올리기</button>}
+        {down&&<button role="menuitem" className="btn pop-row" onClick={()=>{const t=more.t;setMore(null);onMove(g,t,1);}}>아래로 내리기</button>}
+        <button role="menuitem" className="btn pop-row" onClick={()=>{const t=more.t;setMore(null);onDuplicate(t);}}>복제하기</button>
+        <button role="menuitem" className="btn pop-row" onClick={()=>{const t=more.t;setMore(null);onTomorrow(t);}}>내일 하기</button>
+        <button role="menuitem" className="btn pop-row danger" onClick={()=>{const t=more.t;setMore(null);onDelete(t);}}>삭제하기</button>
+      </Popover>);})()}
+      {pop&&<PrioPopover rect={pop.rect} options={priorities}
+        value={tasks.find(t=>t.id===pop.id)?.priority||""}
+        onClose={()=>setPop(null)}
+        onPick={(name)=>{const id=pop.id;setPop(null);
+          const t=tasks.find(x=>x.id===id);if(t&&t.priority!==name)onPriority(t,name);}}/>}
+      {!loading&&tasks.length===0&&!err&&<p className="group-foot">이날 마감인 할 일이 없어요. 노션 과업 목록과 함께 맞춰져요.</p>}
+    </section>
+  );
+}
+
+/* ── 우선순위 팝오버 — 태그 아래(화면 아래쪽이면 위)에 뜨는 선택 목록. 고르면 바로 반영 ──
+   목록(.cells)이 잘라내지 않도록 화면 기준(fixed)으로 띄움 */
+function Popover({rect,rows,label,wide,onClose,children}){
+  useEffect(()=>{
+    const esc=(e)=>{if(e.key==="Escape"){e.stopPropagation();onClose();}};
+    document.addEventListener("keydown",esc,true); window.addEventListener("scroll",onClose,{passive:true});
+    return()=>{document.removeEventListener("keydown",esc,true);window.removeEventListener("scroll",onClose);};
+  },[onClose]);
+  /* 그린 뒤 화면 좌우 끝(12px 안쪽)을 벗어나면 그만큼 안으로 당김 (스크롤바 자리 등으로 계산이 어긋날 때) */
+  const el=useRef(null);
+  useLayoutEffect(()=>{const d=el.current;if(!d)return;const r=d.getBoundingClientRect(),cur=parseFloat(d.style.right)||0;
+    if(r.left<12) d.style.right=`${cur-(12-r.left)}px`; else if(r.right>window.innerWidth-12) d.style.right=`${cur+(r.right-window.innerWidth+12)}px`;});
+  /* 아래에 다 들어가면 아래, 아니면 공간이 넓은 쪽. 펼쳐져 길어지면(우선순위 기준 등) 그 안에서 스크롤 */
+  const vw=document.documentElement.clientWidth;   // 스크롤바 자리를 뺀 실제 폭 (fixed 기준)
+  const H=rows*44+12, W=wide?Math.min(300,vw-24):170;
+  const spaceBelow=window.innerHeight-rect.bottom-20, spaceAbove=rect.top-20;
+  const below=H<=spaceBelow||spaceBelow>=spaceAbove;
+  const style={right:Math.min(Math.max(12,vw-rect.right),vw-12-W),
+    ...(below?{top:rect.bottom+8}:{bottom:window.innerHeight-rect.top+8}),
+    maxHeight:below?spaceBelow:spaceAbove,...(wide?{width:W}:{})};
+  return(<>
+    <div className="pop-scrim" onClick={onClose}/>
+    <div ref={el} role="menu" aria-label={label} className="pop fade" style={style}>{children}</div>
+  </>);
+}
+/* 우선순위 기준 — "안 하면?"에 처음 '예'가 나오는 단계를 고름 (위에서부터) */
+const PRIO_GUIDE=[
+  {name:"핵심",line:"오늘 반드시 끝내야 하는 일 (작은 개구리)",ask:"오늘 야근하거나, 오늘 약속·마감이 깨져요"},
+  {name:"높음",line:"오늘 못 끝내면 내일이 막히는 일",ask:"내일 일정이 밀리거나, 누군가 기다려요"},
+  {name:"보통",line:"오늘 끝내면 좋은 일",ask:"조금 늦어질 뿐 큰 문제는 없어요"},
+  {name:"Backlog",line:"언젠가 해야 하는 일",ask:"아무 일도 없어요"},
+];
+function PrioPopover({rect,options,value,onPick,onClose}){
+  const [guide,setGuide]=useState(false);
+  const row=(name,color,label)=>(
+    <button key={name||"none"} role="menuitemradio" aria-checked={value===name} className="btn pop-row" onClick={()=>onPick(name)}>
+      {name?<PrioTag name={name} color={color}/>:<span>{label}</span>}
+      <span className="pop-check" aria-hidden="true">{value===name?"✓":""}</span>
+    </button>);
+  return(
+    <Popover rect={rect} rows={options.length+2+(guide?6:0)} wide={guide} label="우선순위" onClose={onClose}>
+      {options.map(o=>row(o.name,o.color))}
+      {row("",null,"없음")}
+      <button className="btn pop-guide-btn" aria-expanded={guide} onClick={(e)=>{const b=e.currentTarget;setGuide(v=>!v);
+        requestAnimationFrame(()=>b.parentElement?.scrollTo({top:b.offsetTop-8,behavior:"smooth"}));}}>우선순위 기준<Chevron size={12}/></button>
+      {guide&&<div className="pop-guide">
+        {PRIO_GUIDE.map(g=>{const o=options.find(x=>x.name===g.name||(g.name==="Backlog"&&x.name==="낮음"));return(
+          <div key={g.name} className="pg-row">
+            <PrioTag name={o?.name||g.name} color={o?.color}/>
+            <div className="pg-line">{g.line}</div>
+            <div className="pg-ask">안 하면? {g.ask}</div>
+          </div>);})}
+        <p className="pg-foot">위에서부터 '안 하면?'에 처음 해당하는 단계를 골라요. 핵심은 하루 1~2개가 좋아요.</p>
+      </div>}
+    </Popover>);
+}
+
+/* ── 하루 평가 ── 접힌 상태: 한 줄 / 펼친 상태: 별 5개 + '레슨런 쓰기' + 제출하기 */
+/* 별을 누르면 바로 저장 (같은 별을 다시 누르면 지움) — 제출 버튼 없음 */
+function RatingCard({score,open,lessonCount,draft,onToggle,onWrite,onRate}){
+  const nD=draft.cards.filter(c=>c.p.trim()||c.t.trim()).length;
+  const writeSummary=[lessonCount>0&&`${lessonCount}개 저장됨`,nD>0&&`${nD}개 작성 중`].filter(Boolean).join(" · ");
   return(
     <section className="group" style={{marginTop:0}}>
       <div className="cells">
