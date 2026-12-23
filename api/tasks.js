@@ -13,10 +13,9 @@
 
 import { CFG, notion, queryAll, dbProps, byName, byType, readText, requireToken, fail } from "./_notion.js";
 
-let cached = null;
+const taskDb = CFG.tasksDb;
 async function taskProps() {
-  if (cached) return cached;
-  const props = await dbProps(CFG.tasksDb);
+  const props = await dbProps(taskDb);
   const used = new Set();
   const pTitle    = byName(props, ["이름", "Name", "제목"], ["title"], used) || byType(props, ["title"], used);
   const pDue      = byName(props, ["마감일", "마감", "Due", "날짜", "Date"], ["date"], used) || byType(props, ["date"], used);
@@ -36,8 +35,7 @@ async function taskProps() {
     .filter((o) => o.name !== "폐기")
     .map((o) => ({ name: o.name, color: o.color || "default" }))
     .sort((a, z) => (RANK[a.name] ?? 4) - (RANK[z.name] ?? 4));
-  cached = { pTitle, pDue, pDone, pPriority, pWeekly, pPinned, pOrder, pType, options };
-  return cached;
+  return { pTitle, pDue, pDone, pPriority, pWeekly, pPinned, pOrder, pType, options };
 }
 
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
@@ -64,6 +62,10 @@ export default async function handler(req, res) {
   try {
     const P = await taskProps();
     const b = req.body && typeof req.body === "object" ? req.body : {};
+    const lifeMode = req.headers?.["x-frogbox-mode"] === "life";
+    const props = await dbProps(taskDb);
+    const pMode = byName(props, ["Work / Life", "Work/Life", "영역", "구분", "Mode"], ["select", "status"]);
+    if (!pMode) throw Object.assign(new Error("과업 목록 DB에서 Work / Life 구분 속성을 찾지 못했습니다."), { status: 500 });
 
     if (req.method === "GET") {
       const { date, from, to } = req.query || {};
@@ -72,13 +74,14 @@ export default async function handler(req, res) {
       const filter = range
         ? { and: [{ property: P.pDue, date: { on_or_after: from } }, { property: P.pDue, date: { on_or_before: to } }] }
         : { property: P.pDue, date: { equals: date } };
-      const rows = await queryAll(CFG.tasksDb, { filter });
+      const modeFilter = { property: pMode, [props[pMode].type]: { equals: lifeMode ? "Life" : "Work" } };
+      const rows = await queryAll(taskDb, { filter: { and: [filter, modeFilter] } });
       const tasks = rows
         .map(toTask(P))
         .filter((t) => t.priority !== "폐기" && (range || !t.weekly))
         .sort((a, z) => (a.done - z.done) || ((RANK[a.priority] ?? 4) - (RANK[z.priority] ?? 4)));
       res.setHeader("Cache-Control", "no-store");
-      return res.status(200).json({ tasks, tasksDb: CFG.tasksDb, priorities: P.options, weeklyReady: !!P.pWeekly });
+      return res.status(200).json({ tasks, tasksDb: taskDb, priorities: P.options, weeklyReady: !!P.pWeekly });
     }
 
     if (req.method === "POST") {
@@ -87,11 +90,12 @@ export default async function handler(req, res) {
       const page = await notion("/pages", {
         method: "POST",
         body: {
-          parent: { database_id: CFG.tasksDb },
+          parent: { database_id: taskDb },
           properties: {
             [P.pTitle]: { title: [{ text: { content: title } }] },
             [P.pDue]: { date: { start: b.date } },
             [P.pDone]: { checkbox: false },
+            [pMode]: { [props[pMode].type]: { name: lifeMode ? "Life" : "Work" } },
             ...(b.weekly && P.pWeekly ? { [P.pWeekly]: { checkbox: true } } : {}),
             ...(P.pPriority && P.options.some((o) => o.name === b.priority)
               ? { [P.pPriority]: { [P.pType]: { name: b.priority } } } : {}),

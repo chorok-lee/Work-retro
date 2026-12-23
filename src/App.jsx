@@ -20,8 +20,8 @@ const DEFAULT_ITEMS = [
 /* 한 주 = 월~일 7일. 루틴 목표일은 평일(월~금) · 주말(토·일) · 매일 셋 중 하나 (예전 '주 N회'는 평일로 봄) */
 const WEEK=7;
 const schedOf = (h) => h.kind==="daily"||h.kind==="weekend" ? h.kind : "weekday";
-const tgtOf = (h) => ({daily:7,weekday:5,weekend:2})[schedOf(h)];
-const freqLabel = (h) => ({daily:"매일",weekday:"평일",weekend:"주말"})[schedOf(h)];
+const tgtOf = (h) => h.target || ({daily:7,weekday:5,weekend:2})[schedOf(h)];
+const freqLabel = (h) => h.target ? `${h.target}회/주` : ({daily:"매일",weekday:"평일",weekend:"주말"})[schedOf(h)];
 /* 매일 → 평일 → 주말 순으로, 같은 주기면 가나다순 */
 const sortItems = (list) => [...(list||[])].sort((a,b)=>{
   const ta=tgtOf(a), tb=tgtOf(b);
@@ -92,6 +92,10 @@ function logsToMap(rows){
 }
 
 export default function App(){
+  const [lifeMode,setLifeMode]=useState(()=>localStorage.getItem("wr_mode")==="life");
+  const [lifeItems,setLifeItems]=useState([]);
+  const [lifeLogs,setLifeLogs]=useState({});
+  const [lifeItemsDb,setLifeItemsDb]=useState("");
   const [cache0]=useState(readCache);
   const [items,setItems]=useState(()=>cache0?cache0.res.items:[]);
   const [logs,setLogs]=useState(()=>cache0?cache0.logs:{});
@@ -184,6 +188,21 @@ export default function App(){
     setOwnerWarn(res.ownerWarn||"");
     return {from};
   };
+  const loadLife=async()=>{
+    const now=new Date(),to=toISO(now),from=toISO(addDays(mondayOf(now),-53*7));
+    const [r,l]=await Promise.all([api("/api/life-items"),api(`/api/life-logs?from=${from}&to=${to}`)]);
+    setLifeItems(r.items||[]); setLifeItemsDb(r.itemsDb||"");
+    setLifeLogs(logsToMap(l.logs));
+    if(r.itemsDb) setItemsDb(r.itemsDb);
+  };
+  const loadModeTasks=async(date, mode=syncModeRef.current)=>{
+    if(!date||mode!=="notion")return;
+    try{
+      const r=await api(`/api/tasks?date=${date}`,{headers:{"x-frogbox-mode":lifeMode?"life":"work"}});
+      setTasks(p=>({...p,[date]:r.tasks||[]})); setTasksDb(r.tasksDb||""); setPriorities(r.priorities||[]); setTasksErr("");
+    }catch(e){setTasksErr(e.message||"할 일을 불러오지 못했어요.");}
+  };
+  const taskRequest=(opts={})=>({ ...opts, headers:{...(opts.headers||{}),"x-frogbox-mode":lifeMode?"life":"work"} });
 
   /* 8주보다 오래된 기록(최근 1년)은 화면을 띄운 뒤 받아 합칩니다 */
   const loadOlder=async(recentFrom)=>{
@@ -299,6 +318,9 @@ export default function App(){
   const refreshRef=useRef(refresh); refreshRef.current=refresh;
 
   useEffect(()=>{refresh();},[]);
+  useEffect(()=>{if(lifeMode&&sync.mode==="notion")loadLife().catch(e=>setToast(e.message||"Life 데이터를 불러오지 못했어요."));},[lifeMode,sync.mode]);
+  useEffect(()=>{localStorage.setItem("wr_mode",lifeMode?"life":"work");document.documentElement.dataset.mode=lifeMode?"life":"work";},[lifeMode]);
+  useEffect(()=>{if(lifeMode&&sync.mode==="notion")loadModeTasks(selDate,"notion");},[lifeMode,selDate,sync.mode]);
 
   /* 앱으로 돌아올 때 노션 내용을 다시 불러옵니다 */
   useEffect(()=>{
@@ -332,21 +354,29 @@ export default function App(){
   },[items,logs,lessons,lessonMode,ratings,ratingMode,loaded,sync.mode]);
 
   const today=toISO(new Date());
+  const activeLogs=lifeMode?lifeLogs:logs;
   const workToday=today;
   const selMon=mondayOf(fromISO(selDate)),weekStart=toISO(selMon);
   const weekDates=useMemo(()=>weekDatesFrom(selMon),[weekStart]);
   /* 고른 날짜의 주가 바뀌면 큰 개구리를 다시 불러옴 */
   useEffect(()=>{if(sync.mode==="notion"||sync.mode==="local")loadBig(selDate,sync.mode);},[weekStart,sync.mode]);
-  const isLogged=(id,d)=>(logs[d]||[]).includes(id);
-  const applyToggle=(id,d)=>setLogs(prev=>{
+  const isLogged=(id,d)=>(activeLogs[d]||[]).includes(id);
+  const applyToggle=(id,d)=>{const setter=lifeMode?setLifeLogs:setLogs;return setter(prev=>{
     const day=prev[d]||[];const next=day.includes(id)?day.filter(x=>x!==id):[...day,id];
     const out={...prev,[d]:next};if(!next.length)delete out[d];return out;
-  });
+  });};
   /* 체크 → 화면 먼저 바꾸고 노션에 기록. 실패하면 되돌림 */
   const toggleLog=async(id,d)=>{
     const wasOn=isLogged(id,d);
     applyToggle(id,d);
     if(sync.mode!=="notion") return;
+    if(lifeMode){
+      try{
+        if(wasOn){const rr=await api(`/api/life-logs?from=${d}&to=${d}`);const row=rr.logs?.find(x=>x.itemId===id);if(row)await api("/api/life-logs",{method:"DELETE",body:JSON.stringify({id:row.id})});}
+        else await api("/api/life-logs",{method:"POST",body:JSON.stringify({itemId:id,date:d})});
+      }catch(e){applyToggle(id,d);setToast(e.message||"루틴 기록을 저장하지 못했어요.");}
+      return;
+    }
     const key=`${id}|${d}`;
     const mark={on:!wasOn,at:Date.now(),inflight:true};
     pending.current.set(key,mark);
@@ -419,7 +449,7 @@ export default function App(){
     setTasks(p=>({...p,[date]:[...(p[date]||[]),tmp]}));
     if(sync.mode!=="notion") return;
     try{
-      const r=await api("/api/tasks",{method:"POST",body:JSON.stringify({title,date,...(priority?{priority}:{})})});
+      const r=await api("/api/tasks",taskRequest({method:"POST",body:JSON.stringify({title,date,...(priority?{priority}:{})})}));
       setTasks(p=>({...p,[date]:(p[date]||[]).map(t=>t.id===tmp.id?r.task:t)}));
     }catch(e){
       setTasks(p=>({...p,[date]:(p[date]||[]).filter(t=>t.id!==tmp.id)}));
@@ -431,7 +461,7 @@ export default function App(){
     taskWriteAt.current=Date.now();
     setTasks(p=>({...p,[date]:(p[date]||[]).map(t=>t.id===id?{...t,...patch}:t)}));
     if(sync.mode!=="notion"||String(id).startsWith("tmp")) return;
-    try{ await api("/api/tasks",{method:"PATCH",body:JSON.stringify({id,...patch})}); }
+    try{ await api("/api/tasks",taskRequest({method:"PATCH",body:JSON.stringify({id,...patch})})); }
     catch(e){
       setTasks(p=>({...p,[date]:(p[date]||[]).map(t=>t.id===id?prev:t)}));
       setToast(e.message||"노션에 저장하지 못했어요.");
@@ -446,7 +476,7 @@ export default function App(){
       if(moveTo&&o[moveTo])o[moveTo]=[...o[moveTo],{...t,date:moveTo}];return o;});
     setToast(doneMsg);
     if(sync.mode!=="notion"||String(id).startsWith("tmp")) return;
-    try{ await api("/api/tasks",req); }
+    try{ await api("/api/tasks",taskRequest(req)); }
     catch(e){
       setTasks(p=>{const o={...p,[date]:list0};if(moveTo&&o[moveTo])o[moveTo]=o[moveTo].filter(x=>x.id!==id);return o;});
       setToast(e.message||"노션에 저장하지 못했어요.");
@@ -461,7 +491,7 @@ export default function App(){
     setTasks(p=>{const o={...p,[date]:(p[date]||[]).filter(t=>!ids.has(t.id))};if(o[d])o[d]=[...o[d],...list.map(t=>({...t,date:d}))];return o;});
     setToast(`${list.length}개를 ${date===today?"내일":"다음 날"}로 옮겼어요`);
     if(sync.mode!=="notion") return;
-    try{ for(const t of list) if(!String(t.id).startsWith("tmp")) await api("/api/tasks",{method:"PATCH",body:JSON.stringify({id:t.id,date:d})}); }
+    try{ for(const t of list) if(!String(t.id).startsWith("tmp")) await api("/api/tasks",taskRequest({method:"PATCH",body:JSON.stringify({id:t.id,date:d})})); }
     catch(e){ setTasks(p=>{const o={...p,[date]:prev};if(o[d])o[d]=o[d].filter(t=>!ids.has(t.id));return o;}); setToast(e.message||"노션에 저장하지 못했어요."); }
     finally{ taskWriteAt.current=Date.now(); }
   };
@@ -473,7 +503,7 @@ export default function App(){
     const snapB=bigTasks, snapR=rangeTasks;
     bigWriteAt.current=Date.now(); applyBig(fn); if(msg) setToast(msg);
     if(sync.mode!=="notion"||!req) return null;
-    try{ return await api("/api/tasks",req); }
+    try{ return await api("/api/tasks",taskRequest(req)); }
     catch(e){ setBigTasks(snapB); setRangeTasks(snapR); setToast(e.message||"노션에 저장하지 못했어요."); return null; }
     finally{ bigWriteAt.current=Date.now(); }
   };
@@ -539,7 +569,7 @@ export default function App(){
   };
 
   const isNotion=sync.mode==="notion";
-  const list=sortItems(items);
+  const list=sortItems(lifeMode?lifeItems:items);
   const detailItem=detailId?items.find(h=>h.id===detailId)||null:null;
   const curMon=mondayOf(fromISO(today));
 
@@ -615,7 +645,7 @@ export default function App(){
   );
 
   /* 선택한 날짜 하루의 진행 */
-  const dayList=list.filter(h=>dueOn(h,selDate));   // 그날이 목표일인 루틴만 (주말엔 주말·매일 루틴)
+  const dayList=list.filter(h=>lifeMode?(h.kind==="daily"||h.target>=7||(h.target>=5&&isWorkday(selDate))):dueOn(h,selDate));   // 그날이 목표일인 루틴만
   const dayDone=dayList.filter(h=>isLogged(h.id,selDate)).length;
 
   const booting=!loaded||sync.mode==="loading";
@@ -764,7 +794,7 @@ export default function App(){
     const tmp={id:"tmp"+Date.now(),title:WEEKLY_FROG,done:false,priority:core?"핵심":"",priorityColor:core?.color||"",url:""};
     taskWriteAt.current=Date.now();
     setTasks(p=>({...p,[today]:[...(p[today]||[]),tmp]}));
-    api("/api/tasks",{method:"POST",body:JSON.stringify({title:WEEKLY_FROG,date:today,...(core?{priority:"핵심"}:{})})})
+    api("/api/tasks",taskRequest({method:"POST",body:JSON.stringify({title:WEEKLY_FROG,date:today,...(core?{priority:"핵심"}:{})})}))
       .then(r=>setTasks(p=>({...p,[today]:(p[today]||[]).map(t=>t.id===tmp.id?r.task:t)})),
         ()=>setTasks(p=>({...p,[today]:(p[today]||[]).filter(t=>t.id!==tmp.id)})))
       .finally(()=>{taskWriteAt.current=Date.now();});
@@ -781,7 +811,7 @@ export default function App(){
       frogAutoDone.current.add(t.id);
       taskWriteAt.current=Date.now();
       setTasks(p=>({...p,[sun]:(p[sun]||[]).map(x=>x.id===t.id?{...x,done:true}:x)}));
-      api("/api/tasks",{method:"PATCH",body:JSON.stringify({id:t.id,done:true})})
+      api("/api/tasks",taskRequest({method:"PATCH",body:JSON.stringify({id:t.id,done:true})}))
         .catch(()=>setTasks(p=>({...p,[sun]:(p[sun]||[]).map(x=>x.id===t.id?{...x,done:false}:x)})))
         .finally(()=>{taskWriteAt.current=Date.now();});
     }
@@ -797,11 +827,11 @@ export default function App(){
   const reportHas=lessons.some(l=>l.try&&l.date>=reportMon&&l.date<=toISO(addDays(fromISO(reportMon),6)));
 
   return (
-    <div className="app">
+    <div className={"app"+(lifeMode?" life-mode":"")}>
       <style>{CSS}</style>
       <header className={"navbar"+(scrolled?" scrolled":"")}>
         <div className="navbar-in">
-          <span/>
+          <button className="btn mode-switch" onClick={()=>setLifeMode(v=>!v)} aria-label={`Switch to ${lifeMode?"Work":"Life"} mode`}>{lifeMode?"Life":"Work"}</button>
           <span className="nav-title" aria-hidden={!scrolled}>{title}</span>
           <div style={{justifySelf:"end"}}>{dayNav}{lessonNav}{retroNav}</div>
         </div>
@@ -819,13 +849,13 @@ export default function App(){
             {evening&&<div style={{marginTop:18}}>{ratingCard}</div>}
 
             {/* 이번 주 큰 개구리 — 이번 주 안에 반드시 끝낼 일 (최대 3개, 금요일 마감) */}
-            <BigFrogs items={bigTasks?bigOfWeek(weekStart):[]} loading={bigTasks==null&&(isNotion||sync.mode==="loading")}
+            {!lifeMode&&<BigFrogs items={bigTasks?bigOfWeek(weekStart):[]} loading={bigTasks==null&&(isNotion||sync.mode==="loading")}
               carry={bigTasks?bigOfWeek(toISO(addDays(selMon,-7))).filter(t=>!t.done):[]}
               onAdd={addBig} onToggle={(t)=>patchBig(t,{done:!t.done})} onRename={(t,title)=>patchBig(t,{title})}
-              onMove={moveBig} onDelete={delBig} onCarry={carryBig}/>
+              onMove={moveBig} onDelete={delBig} onCarry={carryBig}/>}
 
             {/* 오늘 할 일 — 그날 마감인 구체적인 과업 (노션 과업 DB와 동기화) */}
-            <TasksSection title="할 일" tasks={tasks[selDate]||[]} err={isNotion?tasksErr:""} onAdd={addTask}
+            <TasksSection title={lifeMode?"일상 할 일":"할 일"} tasks={tasks[selDate]||[]} err={isNotion?tasksErr:""} onAdd={addTask}
               onOpenWeekly={()=>{setTab("retro");openWeekly(reportMon);}}
               loading={isNotion&&tasks[selDate]===undefined&&!tasksErr}
               priorities={isNotion?priorities:PRIOS.map((name,i)=>({name,color:["red","yellow","green","default"][i]}))}
@@ -842,14 +872,14 @@ export default function App(){
               onMoveUndone={moveUndone}/>
 
             {/* 매일 루틴 — 생산성을 위해 매일 지키는 습관 */}
-            {list.length>0&&
+            {(lifeMode||list.length>0)&&
               <section className="group">
                 <div className="group-head">
                   <h2>루틴</h2>
                   <span className="group-side">
                     {dayList.length>0&&<span className="num">{dayDone}/{dayList.length}</span>}
                     {/* 루틴 추가·수정은 노션 DB에서 */}
-                    {itemsDb&&<a className="btn txt" href={dbLink(itemsDb)} target="_blank" rel="noopener noreferrer">관리하기</a>}
+                    {(lifeMode?lifeItemsDb:itemsDb)&&<a className="btn txt" href={dbLink(lifeMode?lifeItemsDb:itemsDb)} target="_blank" rel="noopener noreferrer">관리하기</a>}
                   </span>
                 </div>
                 <div className="cells">
@@ -930,7 +960,7 @@ export default function App(){
       {subView==="routine"&&
         <SubPage title="루틴" onBack={goBack}>
           <PaceCard p={pace}/>
-          {list.length>0&&
+            {(lifeMode||list.length>0)&&
             <section className="group">
               <div className="group-head small"><h2>최근 3주 루틴 기록</h2></div>
               <div className="cells">
@@ -2313,7 +2343,8 @@ const CSS=`
     --rp-glass:rgba(255,255,255,.55);--rp-edge:rgba(255,255,255,.7);
     color-scheme:light;
   }
-  @media(prefers-color-scheme:dark){:root{
+  html[data-mode="life"]{--bg:#101113;--cell:#1C1D20;--label:#F5F5F7;--label2:rgba(235,235,245,.62);--label3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.65);--fill:rgba(120,120,128,.32);--fill2:rgba(120,120,128,.16);--gray2:#636366;--gray3:#48484A;--gray4:#3A3A3C;--blue:#0A84FF;--blue-rgb:10,132,255;--green:#30D158;--orange:#FF9F0A;--red:#FF453A;--purple:#BF5AF2;--bar:rgba(22,22,24,.82);--bar-top:rgba(16,17,19,.9);--bg-0:rgba(16,17,19,0);--glass:rgba(44,44,46,.7);--glass-edge:rgba(255,255,255,.08);--purple-rgb:191,90,242;--banner:#2E2310;--banner-ink:#FFC56B;--rp-1:#8A2E5C;--rp-2:#4B2C8F;--rp-3:#1F4E8C;--rp-4:#1D6B5A;--rp-base:#120E1F;--rp-ink:#FFF;--rp-ink2:rgba(255,255,255,.7);--rp-glass:rgba(255,255,255,.12);--rp-edge:rgba(255,255,255,.16);color-scheme:dark}
+  @media(prefers-color-scheme:dark){:root:not([data-mode="work"]):not([data-mode="life"]){
     --bg:#000000;--cell:#1C1C1E;--label:#FFFFFF;--label2:rgba(235,235,245,.6);--label3:rgba(235,235,245,.3);
     --sep:rgba(84,84,88,.65);--fill:rgba(120,120,128,.32);--fill2:rgba(120,120,128,.16);--gray2:#636366;--gray3:#48484A;
     --gray4:#3A3A3C;--blue:#0A84FF;--blue-rgb:10,132,255;--green:#30D158;--orange:#FF9F0A;--red:#FF453A;--purple:#BF5AF2;
@@ -2341,6 +2372,7 @@ const CSS=`
   .nav-title{font-size:17px;font-weight:600;opacity:0;transition:opacity .2s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56vw}
   .navbar.scrolled .nav-title{opacity:1}
   .nav-actions{display:flex;align-items:center;gap:2px}
+  .mode-switch{justify-self:start;border-radius:999px;background:var(--fill2);padding:7px 12px;font-size:13px;font-weight:700;color:var(--label2)}
   .large-title{font-size:34px;font-weight:700;letter-spacing:.01em;line-height:1.2;margin:2px 0 0}
   .subtitle{font-size:15px;color:var(--label2);margin:2px 0 0}
 
